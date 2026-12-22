@@ -102,7 +102,7 @@ study-ai/
 ### Decisiones Importantes
 
 - El frontend no accede directamente al sistema de archivos. Usa inputs de archivo/carpeta del navegador y envia los documentos al backend.
-- El backend guarda datos temporales localmente en `backend/storage` (JSON por proyecto), excluido de Git. Los proyectos/documentos no usan una base de datos porque el volumen esperado (uso personal) no lo justifica; los intentos de quiz si usan SQLite (`quiz_attempts`) porque son naturalmente tabulares y se consultan por `user_id`.
+- El backend guarda datos temporales localmente en `backend/storage` (JSON por proyecto), excluido de Git. Con `DATABASE_URL` definida, proyectos e historial se guardan en Postgres. En el modo local, los proyectos/documentos no usan una base de datos porque el volumen esperado (uso personal) no lo justifica; los intentos de quiz si usan SQLite (`quiz_attempts`) porque son naturalmente tabulares y se consultan por `user_id`.
 - La deteccion de estructura (Archivo/Tema/Subtema) es heuristica y determinista (tamaño de fuente en PDF, estilos en DOCX); la IA solo se usa despues para pulir texto y filtrar ruido, nunca para decidir los limites de un tema — evita depender de un LLM para offsets de caracteres exactos.
 - `ai_service.py` centraliza todos los proveedores de IA detras de la misma interfaz OpenAI-compatible. Sin proveedor configurado, el backend responde en modo extractivo (resumenes/respuestas basados en las oraciones mas relevantes del contexto, sin LLM).
 
@@ -114,7 +114,9 @@ study-ai/
 - Sidebar y panel de herramientas colapsables (estado persistido).
 - Resumen y explicacion simple por seleccion de temas.
 - Chat contextual con RAG semantico.
-- Quiz de opcion multiple por Subtema, con correccion, explicaciones e historial (panel de herramientas).
+- Quiz de opcion multiple sobre los temas seleccionados, con correccion, explicaciones e historial: se puede reabrir un intento corregido, repetirlo o borrarlo.
+- Descarga de resumenes y explicaciones como PDF o DOCX, con el formato Markdown preservado.
+- Borrado de documentos y limite de peso por subida (`MAX_UPLOAD_MB`, 20 MB por defecto).
 - "Actividad reciente" en el panel de herramientas: ultimo resumen/explicacion generado.
 - Pomodoro flotante con multiples tecnicas de estudio (Pomodoro, Foco profundo, Flow, Sprint, Micro).
 - Fondo animado interactivo (canvas, reacciona al mouse).

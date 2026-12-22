@@ -6,7 +6,6 @@ of its section so we can map RAG chunks back to the topic that contains them.
 """
 from __future__ import annotations
 
-import bisect
 import re
 from dataclasses import dataclass
 
@@ -85,6 +84,8 @@ def apply_ai_topic_filter(topics: list[Topic], valid_flags: list[bool]) -> list[
 
     if orphan_chunk_ids:
         kept[0].chunk_ids.extend(orphan_chunk_ids)
+    for topic in kept:
+        topic.chunk_ids = list(dict.fromkeys(topic.chunk_ids))
 
     return kept
 
@@ -147,14 +148,17 @@ def _assign_chunks_to_topics(
     chunks_with_offsets: list[tuple[int, str]],
     chunk_ids: list[str],
 ) -> None:
-    ends = [section.start for section in sections]
-    topic_by_start = {section.start: topic for section, topic in zip(sections, topics)}
-
-    for (start, _), chunk_id in zip(chunks_with_offsets, chunk_ids):
-        position = bisect.bisect_right(ends, start) - 1
-        if position < 0:
-            position = 0
-        topic_by_start[sections[position].start].chunk_ids.append(chunk_id)
+    # By overlap, not by start offset: one chunk can span several short
+    # sections, and each of them needs it or it ends up with no content.
+    for (start, chunk_text), chunk_id in zip(chunks_with_offsets, chunk_ids):
+        end = start + len(chunk_text)
+        overlapping = [
+            topic
+            for topic, section in zip(topics, sections)
+            if start < section.end and end > section.start
+        ]
+        for topic in overlapping or topics[:1]:
+            topic.chunk_ids.append(chunk_id)
 
 
 def _section_description(text: str, start: int, end: int) -> str:

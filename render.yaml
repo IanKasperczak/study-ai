@@ -18,6 +18,8 @@ services:
         value: nvidia/nemotron-3-ultra-550b-a55b
       - key: NIM_EMBED_MODEL
         value: nvidia/nv-embedqa-e5-v5
+      - key: DATABASE_URL
+        sync: false
       - key: CORS_ORIGINS
         value: "*"
       - key: AI_TIMEOUT_SECONDS

@@ -36,6 +36,7 @@ class Settings:
     upload_dir: Path
     projects_dir: Path
     db_path: Path
+    database_url: str
     openai_api_key: str
     openai_chat_model: str
     openai_embed_model: str
@@ -75,6 +76,7 @@ def get_settings() -> Settings:
         upload_dir=upload_dir,
         projects_dir=projects_dir,
         db_path=db_path,
+        database_url=os.getenv("DATABASE_URL", ""),
         openai_api_key=os.getenv("OPENAI_API_KEY", ""),
         openai_chat_model=os.getenv("OPENAI_CHAT_MODEL", "gpt-4o-mini"),
         openai_embed_model=os.getenv("OPENAI_EMBED_MODEL", "text-embedding-3-small"),

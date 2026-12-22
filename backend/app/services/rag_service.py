@@ -87,7 +87,19 @@ class RAGService:
                     collect(child_id, visited)
 
             for topic_id in topic_ids:
+                before = len(selected_ids)
                 collect(topic_id, set())
+                # Projects saved with empty subtopics: borrow the nearest
+                # ancestor's chunks instead of returning nothing.
+                if len(selected_ids) == before:
+                    seen: set[str] = set()
+                    parent = topics.get(topics.get(topic_id, {}).get("parent_id"))
+                    while parent and parent["id"] not in seen:
+                        seen.add(parent["id"])
+                        if parent.get("chunk_ids"):
+                            selected_ids.update(parent["chunk_ids"])
+                            break
+                        parent = topics.get(parent.get("parent_id"))
 
             if matched:
                 chunks = [chunk for chunk in chunks if chunk["id"] in selected_ids]

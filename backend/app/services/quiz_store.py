@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from app.core.config import get_settings
+from app.services import pg
 
 settings = get_settings()
 
@@ -143,4 +144,83 @@ class QuizStore:
             return cursor.rowcount > 0
 
 
-quiz_store = QuizStore(settings.db_path)
+class PostgresQuizStore(QuizStore):
+    def __init__(self, url: str) -> None:
+        self.url = url
+        with pg.connect(url) as connection:
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS quiz_attempts (
+                    id SERIAL PRIMARY KEY,
+                    user_id TEXT NOT NULL,
+                    project_id TEXT NOT NULL,
+                    subtema_id TEXT NOT NULL,
+                    score INTEGER NOT NULL,
+                    total_questions INTEGER NOT NULL,
+                    created_at TEXT NOT NULL,
+                    questions_json TEXT NOT NULL DEFAULT '[]',
+                    answers_json TEXT NOT NULL DEFAULT '[]'
+                )
+                """
+            )
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_quiz_attempts_user_project "
+                "ON quiz_attempts(user_id, project_id)"
+            )
+
+    def record_attempt(
+        self,
+        user_id: str,
+        project_id: str,
+        subtema_id: str,
+        score: int,
+        total_questions: int,
+        questions: list[dict] | None = None,
+        answers: list[int] | None = None,
+    ) -> dict:
+        attempt = {
+            "user_id": user_id,
+            "project_id": project_id,
+            "subtema_id": subtema_id,
+            "score": score,
+            "total_questions": total_questions,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+        questions = questions or []
+        answers = answers or []
+        with pg.connect(self.url) as connection:
+            row = connection.execute(
+                """
+                INSERT INTO quiz_attempts
+                    (user_id, project_id, subtema_id, score, total_questions, created_at,
+                     questions_json, answers_json)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                RETURNING id
+                """,
+                (*attempt.values(), json.dumps(questions), json.dumps(answers)),
+            ).fetchone()
+        return {"id": row["id"], **attempt, "questions": questions, "answers": answers}
+
+    def list_attempts(self, user_id: str, project_id: str, limit: int = 50) -> list[dict]:
+        with pg.connect(self.url) as connection:
+            rows = connection.execute(
+                "SELECT * FROM quiz_attempts WHERE user_id = %s AND project_id = %s "
+                "ORDER BY created_at DESC, id DESC LIMIT %s",
+                (user_id, project_id, limit),
+            ).fetchall()
+        return [self._row_to_dict(row) for row in rows]
+
+    def delete_attempt(self, user_id: str, attempt_id: int) -> bool:
+        with pg.connect(self.url) as connection:
+            cursor = connection.execute(
+                "DELETE FROM quiz_attempts WHERE id = %s AND user_id = %s",
+                (attempt_id, user_id),
+            )
+            return cursor.rowcount > 0
+
+
+quiz_store = (
+    PostgresQuizStore(settings.database_url)
+    if settings.database_url
+    else QuizStore(settings.db_path)
+)

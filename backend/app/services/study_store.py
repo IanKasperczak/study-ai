@@ -3,6 +3,7 @@ import threading
 from pathlib import Path
 
 from app.core.config import get_settings
+from app.services import pg
 
 settings = get_settings()
 
@@ -113,4 +114,36 @@ class StudyStore:
         return self.projects_dir / f"{project_id}.json"
 
 
-study_store = StudyStore(settings.projects_dir)
+class PostgresStudyStore(StudyStore):
+    """Same behavior, with each project stored as one row. TEXT rather than
+    JSONB because text extracted from PDFs can contain NUL characters."""
+
+    def __init__(self, url: str) -> None:
+        self.url = url
+        self._lock = threading.Lock()
+        with pg.connect(url) as connection:
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, data TEXT NOT NULL)"
+            )
+
+    def get_project(self, project_id: str) -> dict | None:
+        with pg.connect(self.url) as connection:
+            row = connection.execute(
+                "SELECT data FROM projects WHERE id = %s", (project_id,)
+            ).fetchone()
+        return json.loads(row["data"]) if row else None
+
+    def _write_project(self, project: dict) -> None:
+        with pg.connect(self.url) as connection:
+            connection.execute(
+                "INSERT INTO projects (id, data) VALUES (%s, %s) "
+                "ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data",
+                (project["project_id"], json.dumps(project)),
+            )
+
+
+study_store = (
+    PostgresStudyStore(settings.database_url)
+    if settings.database_url
+    else StudyStore(settings.projects_dir)
+)
